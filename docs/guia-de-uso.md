@@ -44,7 +44,7 @@ pip install -r requirements.txt  # instala as dependências
 
 Quando o ambiente está ativo, aparece `(.venv)` no começo da linha do Terminal.
 
-> **Oracle:** não é preciso instalar o Oracle Instant Client. A biblioteca `python-oracledb` conecta direto. A única exceção é Oracle **anterior à versão 12.1**, que exige o Instant Client (veja a seção 9).
+> **Oracle:** não é preciso instalar o Oracle Instant Client. A biblioteca `python-oracledb` conecta direto. As exceções são Oracle **anterior à versão 12.1** e servidores que exigem **criptografia de rede**: nesses casos instale o Instant Client e informe o caminho em `ORACLE_CLIENT_LIB` no `.env` (veja a seção 9).
 
 ## 3. Cadastrar os servidores no `.env`
 
@@ -98,6 +98,18 @@ Dicas:
 - A senha pode ter qualquer caractere (`@`, `#`, `/` ...). Não é preciso escapar nada.
 - Não coloque espaços em volta do `=`.
 - Você pode ter quantos perfis quiser no mesmo arquivo.
+
+### Comandos ao conectar (opcional)
+
+Se você precisa rodar algo sempre que conecta, por exemplo ativar uma role que não é padrão do seu usuário, use `PREFIXO_INIT_SQL`. Os comandos rodam em toda conexão nova, antes de qualquer consulta:
+
+```ini
+ORA_DEV_INIT_SQL=SET ROLE DBA
+```
+
+Para mais de um comando, separe com `;`, por exemplo `SET ROLE DBA; ALTER SESSION SET NLS_DATE_FORMAT='YYYY-MM-DD'`. Funciona em qualquer banco. No Postgres, por exemplo: `PG_DW_INIT_SQL=SET search_path TO staging`.
+
+> No Oracle, `SET ROLE X` ativa **só** a role X e desliga as outras da sessão. Se precisar de todas, use `SET ROLE ALL`.
 
 ## 4. Testar as conexões
 
@@ -266,6 +278,8 @@ migra.importar_csv("PG_DW", "emp", "saida/emp.csv")
 | `DPY-3010` / `DPY-3015` (Oracle antigo) | O Oracle é anterior à 12.1. Instale o Instant Client e defina `ORACLE_CLIENT_LIB=/caminho/do/instantclient` no `.env`. |
 | `ORA-12514` | O `SERVICE` está errado. Confira o nome do serviço, ou troque para `SID`. |
 | `ORA-01017` | Usuário ou senha incorretos. |
+| `DPY-4011` logo ao conectar, sem Instant Client | O servidor exige criptografia de rede, que o modo thin não suporta. Instale o Instant Client e defina `ORACLE_CLIENT_LIB` no `.env`. |
+| `ORA-03135: connection lost contact` com Instant Client | Alguns servidores derrubam a sessão quando recebem a chamada de commit/rollback do client. O migra já contorna isso enviando `COMMIT`/`ROLLBACK` como comandos SQL. Se acontecer em outra ferramenta, teste um Instant Client 19 ou 21. |
 | `password authentication failed` (Postgres) | Usuário ou senha incorretos, ou o servidor não aceita conexões da sua máquina (`pg_hba.conf`). |
 | Caracteres acentuados errados no CSV | O arquivo não está em UTF-8. Use `--encoding latin-1`. |
 

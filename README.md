@@ -13,7 +13,9 @@ pip install -r requirements.txt          # para usar o notebook e rodar os teste
 cp .env.example .env                     # e preencha com os seus servidores
 ```
 
-O Oracle usa o `python-oracledb` em modo thin, que **não precisa do Instant Client**. Só para Oracle anterior à 12.1 é necessário definir `ORACLE_CLIENT_LIB` no `.env`.
+O Oracle usa o `python-oracledb` em modo thin, que **não precisa do Instant Client**. Para Oracle anterior à 12.1 ou servidores que exigem criptografia de rede, defina `ORACLE_CLIENT_LIB` no `.env` (modo thick).
+
+Cada perfil aceita também `PREFIXO_INIT_SQL`, com comandos executados em toda conexão nova (por exemplo `ORA_DEV_INIT_SQL=SET ROLE DBA`).
 
 ## Perfis no `.env`
 

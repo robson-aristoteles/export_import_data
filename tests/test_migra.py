@@ -113,3 +113,56 @@ def test_postgres_copy(monkeypatch):
     # de volta: Postgres -> SQLite (INSERT em lote)
     migra.copiar("PGT", "DEST", tabela_origem="emp", criar_tabela=True, progresso=False)
     assert contar("DEST", "emp") == 2500
+
+
+def test_init_sql_roda_em_toda_conexao(monkeypatch):
+    monkeypatch.setenv("DEST_INIT_SQL", "PRAGMA foreign_keys = ON; PRAGMA cache_size = 1234")
+    eng = config.criar_engine("DEST")
+    for _ in range(2):
+        with eng.connect() as c:
+            assert c.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
+            assert c.exec_driver_sql("PRAGMA cache_size").scalar() == 1234
+        eng.dispose()
+
+
+def test_env_na_raiz_do_projeto(tmp_path, monkeypatch):
+    raiz = tmp_path / "projeto"
+    raiz.mkdir()
+    (raiz / ".env").write_text("XYZ_TIPO=sqlite\nXYZ_BANCO=:memory:\n", encoding="utf-8")
+    monkeypatch.setattr(config, "RAIZ_PROJETO", raiz)
+    monkeypatch.delenv("XYZ_TIPO", raising=False)
+    config._env_carregado = None
+    assert config.carregar_env() == str(raiz / ".env")
+    assert config.listar_perfis() == ["XYZ"]
+    assert config.carregar_env() == str(raiz / ".env")  # do cache, sem string vazia
+
+
+def test_env_ausente_devolve_none(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "RAIZ_PROJETO", tmp_path / "nada")
+    config._env_carregado = None
+    with pytest.warns(UserWarning, match="não encontrado"):
+        assert config.carregar_env() is None
+    assert config.carregar_env() is None
+
+
+def test_oracle_commit_rollback_via_sql():
+    class Cur:
+        def __init__(s, log): s.log = log
+        def execute(s, sql): s.log.append(sql)
+        def __enter__(s): return s
+        def __exit__(s, *a): pass
+
+    class Conn:
+        def __init__(s, em_transacao): s.transaction_in_progress = em_transacao; s.log = []
+        def cursor(s): return Cur(s.log)
+        def commit(s): raise AssertionError("commit() do driver não deve ser chamado")
+        def rollback(s): raise AssertionError("rollback() do driver não deve ser chamado")
+
+    eng = create_engine("sqlite://")
+    config._ajustar_oracle(eng)
+    livre, ocupada = Conn(False), Conn(True)
+    eng.dialect.do_commit(livre); eng.dialect.do_rollback(livre)
+    eng.dialect.do_commit(ocupada); eng.dialect.do_rollback(ocupada)
+    assert livre.log == []
+    assert ocupada.log == ["COMMIT", "ROLLBACK"]
+    eng.dispose()
